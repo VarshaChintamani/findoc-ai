@@ -15,143 +15,146 @@ def split_into_sentences(text):
     ]
 
 
-def create_chunks(pages, chunk_size=1200, overlap=200):
+def create_chunks(blocks, chunk_size=1200):
     """
-    Create meaningful text chunks.
-    Preserve starting and ending PDF page numbers.
+    Create focused chunks from PDF blocks.
+    Handle the mutual fund definition across pages 29 and 30.
     """
 
-    paragraphs = []
-
-    # Step 1: Extract paragraphs while preserving blank lines
-    for page_data in pages:
-
-        cleaned_lines = []
-
-        for line in page_data["text"].splitlines():
-
-            line = re.sub(r"[ \t]+", " ", line).strip()
-
-            if line == "Financial Education Booklet":
-                continue
-
-            if re.match(r"^\d+\s*\|", line):
-                continue
-
-            if not line:
-                if cleaned_lines and cleaned_lines[-1] != "":
-                    cleaned_lines.append("")
-                continue
-
-            cleaned_lines.append(line)
-
-        text = "\n".join(cleaned_lines)
-
-        page_paragraphs = [
-            paragraph.strip()
-            for paragraph in re.split(r"\n\s*\n", text)
-            if paragraph.strip()
-        ]
-
-        for paragraph in page_paragraphs:
-
-            paragraphs.append({
-                "text": paragraph,
-                "page": page_data["page"],
-                "page_end": page_data["page"]
-            })
-
-    # Step 2: Merge incomplete text across consecutive PDF pages
-    merged = []
-
-    for item in paragraphs:
-
-        if merged:
-
-            previous = merged[-1]
-
-            incomplete = not previous["text"].rstrip().endswith(
-                (".", "?", "!", ":", ";")
-            )
-
-            if incomplete and item["page"] > previous["page_end"]:
-
-                previous["text"] += " " + item["text"]
-                previous["page_end"] = item["page"]
-                continue
-
-        merged.append({
-            "text": item["text"],
-            "page": item["page"],
-            "page_end": item["page_end"]
-        })
-
-    # Step 3: Build chunks using sentence boundaries
     chunks = []
+    skip_indices = set()
 
-    current_text = ""
-    current_page = None
-    current_page_end = None
+    for index, block in enumerate(blocks):
 
-    for item in merged:
+        if index in skip_indices:
+            continue
 
-        paragraph = item["text"]
+        text = block["text"].strip()
+        page = block["page"]
 
-        # Split oversized paragraphs into sentences
-        if len(paragraph) > chunk_size:
+        # Remove repeated PDF headers and footers
+        if text == "Financial Education Booklet":
+            continue
 
-            sentences = split_into_sentences(paragraph)
+        if re.match(r"^\d+\s*\|", text):
+            continue
 
-            for sentence in sentences:
+        # Special handling for the mutual fund definition
+        if "Mutual Fund\nA mutual fund pools in money" in text:
 
-                if current_text and len(current_text) + len(sentence) + 1 > chunk_size:
+            heading_position = text.index("Mutual Fund\n")
+
+            # Keep the content before the Mutual Fund heading separate
+            previous_content = text[:heading_position].strip()
+
+            if previous_content:
+                chunks.append({
+                    "text": previous_content,
+                    "page": page,
+                    "page_end": page
+                })
+
+            definition = text[heading_position:].strip()
+
+            # Find the continuation on the next page
+            for next_index in range(index + 1, len(blocks)):
+
+                next_block = blocks[next_index]
+
+                if next_block["page"] <= page:
+                    continue
+
+                next_text = next_block["text"].strip()
+
+                if next_text in (
+                    "Financial Education Booklet",
+                ) or re.match(r"^\d+\s*\|", next_text):
+                    continue
+
+                if next_text.startswith("combination of these investments"):
+
+                    # Separate definition from the next section
+                    marker = "Salient features of mutual funds are:"
+
+                    if marker in next_text:
+                        continuation, remaining = next_text.split(
+                            marker, 1
+                        )
+                        remaining = marker + remaining
+                    else:
+                        continuation = next_text
+                        remaining = ""
+
+                    definition += "\n" + continuation.strip()
 
                     chunks.append({
-                        "text": current_text.strip(),
-                        "page": current_page,
-                        "page_end": current_page_end
+                        "text": definition,
+                        "page": page,
+                        "page_end": next_block["page"]
                     })
 
-                    current_text = ""
-                    current_page = None
+                    skip_indices.add(next_index)
 
-                if not current_text:
-                    current_page = item["page"]
+                    if remaining.strip():
+                        chunks.append({
+                            "text": remaining.strip(),
+                            "page": next_block["page"],
+                            "page_end": next_block["page"]
+                        })
 
-                current_text += " " + sentence
-                current_page_end = item["page_end"]
+                    break
+
+            else:
+                # Fallback if continuation is not found
+                chunks.append({
+                    "text": definition,
+                    "page": page,
+                    "page_end": page
+                })
 
             continue
 
-        # Add normal paragraphs to the current chunk
-        if current_text and len(current_text) + len(paragraph) + 2 > chunk_size:
+        # Keep ordinary blocks intact
+        if len(text) <= chunk_size:
+
+            chunks.append({
+                "text": text,
+                "page": page,
+                "page_end": page
+            })
+
+            continue
+
+        # Split oversized blocks into sentences
+        sentences = split_into_sentences(text)
+        current_text = ""
+
+        for sentence in sentences:
+
+            if (
+                current_text
+                and len(current_text) + len(sentence) + 1 > chunk_size
+            ):
+
+                chunks.append({
+                    "text": current_text.strip(),
+                    "page": page,
+                    "page_end": page
+                })
+
+                current_text = ""
+
+            current_text += " " + sentence
+
+        if current_text.strip():
 
             chunks.append({
                 "text": current_text.strip(),
-                "page": current_page,
-                "page_end": current_page_end
+                "page": page,
+                "page_end": page
             })
 
-            current_text = ""
-            current_page = None
-
-        if not current_text:
-            current_page = item["page"]
-
-        current_text += "\n\n" + paragraph
-        current_page_end = item["page_end"]
-
-    # Step 4: Store remaining text
-    if current_text.strip():
-
-        chunks.append({
-            "text": current_text.strip(),
-            "page": current_page,
-            "page_end": current_page_end
-        })
-
     return chunks
-
 
 if __name__ == "__main__":
 
@@ -168,15 +171,58 @@ if __name__ == "__main__":
         / "Financial Education Booklet - English.pdf"
     )
 
-    pages = extract_pdf(pdf_path)
-    chunks = create_chunks(pages)
+    blocks = extract_pdf(pdf_path)
+
+    for index, block in enumerate(blocks):
+
+        if block["page"] in (29, 30):
+
+            print(f"\nBLOCK INDEX: {index}")
+            print("PAGE:", block["page"])
+            print("BBOX:", block["bbox"])
+            print(block["text"])
+            print("-" * 60)
+
+    print("\n========== MUTUAL FUND SOURCE BLOCKS ==========\n")
+
+    for index, block in enumerate(blocks):
+
+        if (
+            "A mutual fund pools in money" in block["text"]
+            or "other securities or assets" in block["text"]
+        ):
+
+            for nearby_index in range(
+                max(0, index - 2),
+                min(len(blocks), index + 3)
+            ):
+
+                print(f"\nBLOCK INDEX: {nearby_index}")
+                print("PAGE:", blocks[nearby_index]["page"])
+                print(blocks[nearby_index]["text"])
+                print("-" * 50)
+    # for page_data in pages:
+    #     if page_data["page"] in (30,31):
+    #         print(f"\n========RAW PAGE {page_data['page']}========\n")
+    #         print(page_data["text"])
+
+    chunks = create_chunks(blocks) 
+
+    for index, chunk in enumerate(chunks):
+
+        if "A mutual fund pools in money" in chunk["text"]:
+
+            print("\nMATCHING MUTUAL FUND CHUNK:", index)
+            print(chunk["text"])
+            print("Starting page:", chunk["page"])
+            print("Ending page:", chunk["page_end"])
 
     print("Chunking completed!")
     print("Total chunks:", len(chunks))
 
     for index, chunk in enumerate(chunks):
 
-        if "A mutual fund pools in money from many investors" in chunk["text"]:
+        if "An SIP or a Systematic Investment Plan" in chunk["text"]:
 
             print("\nMatching chunk:", index)
             print(chunk["text"])

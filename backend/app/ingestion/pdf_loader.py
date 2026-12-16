@@ -5,27 +5,49 @@ import pymupdf
 
 def extract_pdf(pdf_path):
     """
-    Extract text from every page of a PDF.
+    Extract individual text blocks from every PDF page.
+    Preserve page numbers and block positions.
     """
 
     document = pymupdf.open(pdf_path)
 
-    extracted_pages = []
+    extracted_blocks = []
 
     for page_number, page in enumerate(document, start=1):
 
-        text = page.get_text("text").strip()
+        data = page.get_text("dict", sort=True)
 
-        if text:
-            extracted_pages.append({
+        for block in data["blocks"]:
+
+            if block["type"] != 0:
+                continue
+
+            lines = []
+
+            for line in block["lines"]:
+
+                line_text = "".join(
+                    span["text"]
+                    for span in line["spans"]
+                ).strip()
+
+                if line_text:
+                    lines.append(line_text)
+
+            block_text = "\n".join(lines).strip()
+
+            if not block_text:
+                continue
+
+            extracted_blocks.append({
                 "page": page_number,
-                "text": text
+                "text": block_text,
+                "bbox": block["bbox"]
             })
 
     document.close()
 
-    return extracted_pages
-
+    return extracted_blocks
 
 if __name__ == "__main__":
 
@@ -39,13 +61,14 @@ if __name__ == "__main__":
         / "Financial Education Booklet - English.pdf"
     )
 
-    pages = extract_pdf(pdf_path)
+    blocks = extract_pdf(pdf_path)
 
     print("PDF extraction completed!")
-    print(f"Total pages containing text: {len(pages)}")
+    print("Total text blocks:", len(blocks))
 
-    if pages:
-        print("\nFirst page preview:")
-        print(pages[0]["text"][:1500])
-    else:
-        print("No readable text found in the PDF.")
+    for index, block in enumerate(blocks):
+
+        if block["page"] == 31:
+            print(f"\nBLOCK {index + 1}")
+            print("POSITION:", block["bbox"])
+            print(block["text"])

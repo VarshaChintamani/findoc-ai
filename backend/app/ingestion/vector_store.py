@@ -29,9 +29,9 @@ def store_chunks():
 
     print("Extracting PDF text...")
 
-    pages = extract_pdf(PDF_PATH)
+    blocks = extract_pdf(PDF_PATH)
 
-    chunks = create_chunks(pages)
+    chunks = create_chunks(blocks)
 
     print(f"Total chunks: {len(chunks)}")
 
