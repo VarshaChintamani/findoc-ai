@@ -1,0 +1,27 @@
+
+# Python virtual environment
+backend/venv/
+venv/
+
+# Python cache files
+__pycache__/
+*.py[cod]
+
+# ChromaDB generated database
+backend/chroma_db/
+
+# Environment variables and secrets
+.env
+.env.*
+
+# IDE and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
