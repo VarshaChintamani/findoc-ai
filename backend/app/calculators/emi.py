@@ -1,4 +1,14 @@
+import math
+
 def calculate_emi(principal, annual_interest_rate, tenure_months):
+
+    if not all(math.isfinite(value) for value in (
+        principal, annual_interest_rate
+    )):
+        raise ValueError("Inputs must be finite numbers.")
+
+    if isinstance(tenure_months, bool) or not isinstance(tenure_months, int):
+        raise ValueError("Tenure must be a whole number of months.")
 
     if principal <= 0:
         raise ValueError("Loan amount must be greater than zero.")

@@ -1,9 +1,18 @@
+import math
 
 def calculate_sip(
     monthly_investment,
     annual_return_rate,
     tenure_months
 ):
+
+    if not all(math.isfinite(value) for value in (
+        monthly_investment, annual_return_rate
+    )):
+        raise ValueError("Inputs must be finite numbers.")
+
+    if isinstance(tenure_months, bool) or not isinstance(tenure_months, int):
+        raise ValueError("Tenure must be a whole number of months.")
 
     if monthly_investment <= 0:
         raise ValueError("Monthly investment must be greater than zero.")
