@@ -308,3 +308,52 @@ def test_ask_rejects_empty_question():
     )
 
     assert response.status_code == 422
+
+def test_emi_rejects_decimal_tenure():
+    response = client.post(
+        "/calculators/emi",
+        json={
+            "principal": 500000,
+            "annual_interest_rate": 10,
+            "tenure_months": 12.5,
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_sip_rejects_decimal_tenure():
+    response = client.post(
+        "/calculators/sip",
+        json={
+            "monthly_investment": 5000,
+            "annual_return_rate": 12,
+            "tenure_months": 12.5,
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_compound_rejects_unsupported_frequency():
+    response = client.post(
+        "/calculators/compound-interest",
+        json={
+            "principal": 100000,
+            "annual_rate": 8,
+            "time_years": 3,
+            "compounds_per_year": 3,
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_compound_accepts_monthly_frequency():
+    response = client.post(
+        "/calculators/compound-interest",
+        json={
+            "principal": 100000,
+            "annual_rate": 8,
+            "time_years": 3,
+            "compounds_per_year": 12,
+        },
+    )
+    assert response.status_code == 200

@@ -1,5 +1,11 @@
+import math 
 
 def calculate_simple_interest(principal, annual_rate, time_years):
+    
+    if not all(math.isfinite(value) for value in (
+        principal, annual_rate, time_years
+    )):
+        raise ValueError("Inputs must be finite numbers.")
 
     if principal <= 0:
         raise ValueError("Principal must be greater than zero.")
@@ -27,6 +33,14 @@ def calculate_compound_interest(
     time_years,
     compounds_per_year=1
 ):
+
+    if not all(math.isfinite(value) for value in (
+        principal, annual_rate, time_years
+    )):
+        raise ValueError("Inputs must be finite numbers.")
+
+    if compounds_per_year not in (1, 2, 4, 12):
+        raise ValueError("Compounding frequency must be 1, 2, 4, or 12.")
 
     if principal <= 0:
         raise ValueError("Principal must be greater than zero.")

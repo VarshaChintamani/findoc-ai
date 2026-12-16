@@ -1,6 +1,6 @@
+from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-
 from app.calculators.emi import calculate_emi
 from app.calculators.interest import calculate_simple_interest, calculate_compound_interest
 from app.calculators.sip import calculate_sip 
@@ -10,14 +10,14 @@ router = APIRouter(
 )
 
 class EMICalculationRequest(BaseModel):
-    principal: float = Field(gt=0)
-    annual_interest_rate: float = Field(ge=0)
-    tenure_months: int = Field(gt=0)
+    principal: float = Field(gt=0, allow_inf_nan=False)
+    annual_interest_rate: float = Field(ge=0, allow_inf_nan=False)
+    tenure_months: int = Field(gt=0, strict=True)
 
 class SimpleInterestRequest(BaseModel):
-    principal: float = Field(gt=0)
-    annual_rate: float = Field(ge=0)
-    time_years: float = Field(gt=0) 
+    principal: float = Field(gt=0, allow_inf_nan=False)
+    annual_rate: float = Field(ge=0, allow_inf_nan=False)
+    time_years: float = Field(gt=0, allow_inf_nan=False)
 
 @router.post("/emi")
 def calculate_emi_api(request: EMICalculationRequest):
@@ -67,11 +67,10 @@ def calculate_simple_interest_api(request: SimpleInterestRequest):
 
 class CompoundInterestRequest(BaseModel):
 
-    principal: float = Field(gt=0)
-    annual_rate: float = Field(ge=0)
-    time_years: float = Field(gt=0)
-    compounds_per_year: int = Field(gt=0, default=1)
-
+    principal: float = Field(gt=0, allow_inf_nan=False)
+    annual_rate: float = Field(ge=0, allow_inf_nan=False)
+    time_years: float = Field(gt=0, allow_inf_nan=False)
+    compounds_per_year: Literal[1, 2, 4, 12] = 1
 
 @router.post("/compound-interest")
 def calculate_compound_interest_api(
@@ -101,9 +100,9 @@ def calculate_compound_interest_api(
 
 class SIPRequest(BaseModel):
 
-    monthly_investment: float = Field(gt=0)
-    annual_return_rate: float = Field(ge=0)
-    tenure_months: int = Field(gt=0)
+    monthly_investment: float = Field(gt=0, allow_inf_nan=False)
+    annual_return_rate: float = Field(ge=0, allow_inf_nan=False)
+    tenure_months: int = Field(gt=0, strict=True)
 
 
 @router.post("/sip")
