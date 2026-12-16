@@ -25,3 +25,6 @@ Thumbs.db
 
 # Temporary files
 *.tmp
+
+# Local financial source documents
+backend/data/
