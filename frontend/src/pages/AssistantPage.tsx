@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
     Box,
     Typography,
@@ -10,29 +10,66 @@ import {
 } from "@mui/material";
 import { Send, Bot, User } from "lucide-react";
 import { askAssistant } from "../services/assistant";
+import {
+    type ChatMessage,
+    type ChatConversation,
+    createConversation,
+    getConversations,
+    saveConversation,
+} from "../services/chatHistory";
 
-interface ChatMessage {
-    role: "user" | "assistant";
-    content: string;
-    sources?: unknown[];
+interface AssistantPageProps {
+    selectedConversation: ChatConversation | null;
+    onConversationSaved: (id: string) => void;
 }
 
-export default function AssistantPage() {
+export default function AssistantPage({
+    selectedConversation,
+    onConversationSaved,
+}: AssistantPageProps) {
     const [question, setQuestion] = useState("");
     const [messages, setMessages] = useState<ChatMessage[]>([]);
+    const [conversationId, setConversationId] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
+
+    useEffect(() => {
+        if (selectedConversation) {
+            setConversationId(selectedConversation.id);
+            setMessages(selectedConversation.messages);
+        } else {
+            setConversationId(null);
+            setMessages([]);
+        }
+
+        setError("");
+        setQuestion("");
+    }, [selectedConversation?.id]);
 
     const handleSend = async () => {
         const trimmedQuestion = question.trim();
 
         if (!trimmedQuestion || loading) return;
 
-        setMessages((previous) => [
-            ...previous,
-            { role: "user", content: trimmedQuestion },
-        ]);
+        const existingConversation = conversationId
+            ? getConversations().find(
+                (item) => item.id === conversationId
+            )
+            : null;
 
+        const conversation =
+            existingConversation ??
+            createConversation(trimmedQuestion);
+
+        const userMessage: ChatMessage = {
+            role: "user",
+            content: trimmedQuestion,
+        };
+
+        const updatedMessages = [...messages, userMessage];
+
+        setConversationId(conversation.id);
+        setMessages(updatedMessages);
         setQuestion("");
         setLoading(true);
         setError("");
@@ -40,15 +77,37 @@ export default function AssistantPage() {
         try {
             const result = await askAssistant(trimmedQuestion);
 
-            setMessages((previous) => [
-                ...previous,
-                {
-                    role: "assistant",
-                    content: result.answer ?? "No answer was returned.",
-                    sources: result.sources ?? [],
-                },
-            ]);
+            const assistantMessage: ChatMessage = {
+                role: "assistant",
+                content: result.answer ?? "No answer was returned.",
+                sources: result.sources ?? [],
+            };
+
+            const finalMessages = [
+                ...updatedMessages,
+                assistantMessage,
+            ];
+
+            setMessages(finalMessages);
+
+            const updatedConversation: ChatConversation = {
+                ...conversation,
+                messages: finalMessages,
+                updatedAt: new Date().toISOString(),
+            };
+
+            saveConversation(updatedConversation);
+            onConversationSaved(conversation.id);
         } catch (err) {
+            const failedConversation: ChatConversation = {
+                ...conversation,
+                messages: updatedMessages,
+                updatedAt: new Date().toISOString(),
+            };
+
+            saveConversation(failedConversation);
+            onConversationSaved(conversation.id);
+
             setError(
                 err instanceof Error
                     ? err.message
@@ -61,10 +120,7 @@ export default function AssistantPage() {
 
     return (
         <Box>
-            <Typography
-                variant="h4"
-                sx={{ fontWeight: 700, color: "#172033" }}
-            >
+            <Typography variant="h4" sx={{ fontWeight: 700, color: "#172033" }}>
                 AI Assistant
             </Typography>
 
@@ -84,37 +140,14 @@ export default function AssistantPage() {
                     flexDirection: "column",
                 }}
             >
-                <Box
-                    sx={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 1,
-                        mb: 3,
-                    }}
-                >
+                <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 3 }}>
                     <Bot color="#159B83" size={25} />
-                    <Typography sx={{ fontWeight: 700 }}>
-                        FinDoc AI
-                    </Typography>
+                    <Typography sx={{ fontWeight: 700 }}>FinDoc AI</Typography>
                 </Box>
 
-                <Box
-                    sx={{
-                        flex: 1,
-                        maxHeight: 420,
-                        overflowY: "auto",
-                        mb: 2,
-                    }}
-                >
+                <Box sx={{ flex: 1, maxHeight: 420, overflowY: "auto", mb: 2 }}>
                     {messages.length === 0 && (
-                        <Box
-                            sx={{
-                                bgcolor: "#F1F7F6",
-                                p: 2,
-                                borderRadius: 2,
-                                maxWidth: "80%",
-                            }}
-                        >
+                        <Box sx={{ bgcolor: "#F1F7F6", p: 2, borderRadius: 2, maxWidth: "80%" }}>
                             <Typography>
                                 Hello! I'm FinDoc AI. Ask me anything about personal finance.
                             </Typography>
@@ -126,34 +159,20 @@ export default function AssistantPage() {
                             key={index}
                             sx={{
                                 display: "flex",
-                                justifyContent:
-                                    message.role === "user" ? "flex-end" : "flex-start",
+                                justifyContent: message.role === "user" ? "flex-end" : "flex-start",
                                 mb: 2,
                             }}
                         >
                             <Box
                                 sx={{
                                     maxWidth: "85%",
-                                    bgcolor:
-                                        message.role === "user" ? "#E8F0FE" : "#F1F7F6",
+                                    bgcolor: message.role === "user" ? "#E8F0FE" : "#F1F7F6",
                                     p: 2,
                                     borderRadius: 2,
                                 }}
                             >
-                                <Box
-                                    sx={{
-                                        display: "flex",
-                                        alignItems: "center",
-                                        gap: 1,
-                                        mb: 1,
-                                    }}
-                                >
-                                    {message.role === "user" ? (
-                                        <User size={16} />
-                                    ) : (
-                                        <Bot size={16} color="#159B83" />
-                                    )}
-
+                                <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
+                                    {message.role === "user" ? <User size={16} /> : <Bot size={16} color="#159B83" />}
                                     <Typography variant="caption" sx={{ fontWeight: 700 }}>
                                         {message.role === "user" ? "You" : "FinDoc AI"}
                                     </Typography>
@@ -163,30 +182,20 @@ export default function AssistantPage() {
                                     {message.content}
                                 </Typography>
 
-
                                 {message.sources && message.sources.length > 0 && (
-                                    <Box
-                                        sx={{
-                                            mt: 2,
-                                            pt: 2,
-                                            borderTop: "1px solid #DCE5E3",
-                                        }}
-                                    >
-                                        <Typography
-                                            variant="subtitle2"
-                                            sx={{ fontWeight: 700, mb: 1 }}
-                                        >
+                                    <Box sx={{ mt: 2, pt: 2, borderTop: "1px solid #DCE5E3" }}>
+                                        <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>
                                             Sources
                                         </Typography>
 
                                         {message.sources.map((source, sourceIndex) => {
                                             const details =
                                                 typeof source === "object" && source !== null
-                                                    ? (source as {
+                                                    ? source as {
                                                         document?: string;
                                                         page?: number | string;
                                                         citation?: string;
-                                                    })
+                                                    }
                                                     : {};
 
                                             return (
@@ -204,12 +213,10 @@ export default function AssistantPage() {
                                                     }}
                                                 >
                                                     <Bot size={20} color="#159B83" />
-
                                                     <Box sx={{ flex: 1 }}>
                                                         <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                                             {details.document || "Reference document"}
                                                         </Typography>
-
                                                         <Typography variant="caption" color="text.secondary">
                                                             {details.page ? `Page ${details.page}` : "Page unavailable"}
                                                             {details.citation ? ` · ${details.citation}` : ""}
@@ -220,20 +227,12 @@ export default function AssistantPage() {
                                         })}
                                     </Box>
                                 )}
-
                             </Box>
                         </Box>
                     ))}
 
                     {loading && (
-                        <Box
-                            sx={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: 1,
-                                mt: 2,
-                            }}
-                        >
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 2 }}>
                             <CircularProgress size={18} />
                             <Typography variant="body2" color="text.secondary">
                                 FinDoc AI is thinking...

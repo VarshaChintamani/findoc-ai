@@ -1,6 +1,13 @@
 
 import { useState } from "react";
-import { Box, Typography, Divider, Card, CardContent, Button } from "@mui/material";
+import {
+    Box,
+    Typography,
+    Divider,
+    Card,
+    CardContent,
+    Button,
+} from "@mui/material";
 import {
     LayoutDashboard,
     MessageCircle,
@@ -11,8 +18,15 @@ import {
     ChevronLeft,
     Menu,
 } from "lucide-react";
+
 import AssistantPage from "../pages/AssistantPage";
 import CalculatorPage from "../pages/CalculatorPage";
+import HistoryPage from "../pages/HistoryPage";
+
+import {
+    type ChatConversation,
+    getConversationById,
+} from "../services/chatHistory";
 
 const menuItems = [
     { label: "Dashboard", icon: LayoutDashboard },
@@ -21,17 +35,48 @@ const menuItems = [
     { label: "History", icon: History },
 ];
 
+const ACTIVE_CHAT_KEY = "findoc-ai-active-chat-id";
+
 export default function DashboardLayout() {
     const [activeMenu, setActiveMenu] = useState("Dashboard");
     const [sidebarOpen, setSidebarOpen] = useState(true);
 
+    const [selectedConversation, setSelectedConversation] =
+        useState<ChatConversation | null>(() => {
+            const id = localStorage.getItem(ACTIVE_CHAT_KEY);
+            return id ? getConversationById(id) : null;
+        });
+
+    const handleOpenConversation = (conversation: ChatConversation) => {
+        setSelectedConversation(conversation);
+        localStorage.setItem(ACTIVE_CHAT_KEY, conversation.id);
+        setActiveMenu("AI Assistant");
+    };
+
+    const handleConversationSaved = (id: string) => {
+        localStorage.setItem(ACTIVE_CHAT_KEY, id);
+
+        const conversation = getConversationById(id);
+
+        if (conversation) {
+            setSelectedConversation(conversation);
+        }
+    };
+
+    const handleNewConversation = () => {
+        localStorage.removeItem(ACTIVE_CHAT_KEY);
+        setSelectedConversation(null);
+        setActiveMenu("AI Assistant");
+    };
+
+    const handleConversationDeleted = (id: string) => {
+        if (selectedConversation?.id === id) {
+            setSelectedConversation(null);
+        }
+    };
+
     return (
-        <Box
-            sx={{
-                minHeight: "100vh",
-                bgcolor: "#F5F7FB",
-            }}
-        >
+        <Box sx={{ minHeight: "100vh", bgcolor: "#F5F7FB" }}>
             {/* Fixed Sidebar */}
             <Box
                 component="aside"
@@ -63,7 +108,6 @@ export default function DashboardLayout() {
                 >
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
                         <Wallet color="#35C6B0" size={28} />
-
                         {sidebarOpen && (
                             <Typography variant="h6" sx={{ fontWeight: 700 }}>
                                 FinDoc AI
@@ -88,7 +132,7 @@ export default function DashboardLayout() {
                     </Box>
                 </Box>
 
-                {/* Expand button when collapsed */}
+                {/* Expand button */}
                 {!sidebarOpen && (
                     <Box
                         component="button"
@@ -107,10 +151,7 @@ export default function DashboardLayout() {
                 )}
 
                 {sidebarOpen && (
-                    <Typography
-                        variant="caption"
-                        sx={{ color: "#8491AB", mb: 2, px: 1 }}
-                    >
+                    <Typography variant="caption" sx={{ color: "#8491AB", mb: 2, px: 1 }}>
                         WORKSPACE
                     </Typography>
                 )}
@@ -147,7 +188,6 @@ export default function DashboardLayout() {
                             }}
                         >
                             <Icon size={19} />
-
                             {sidebarOpen && (
                                 <Typography sx={{ fontSize: 14, fontWeight: isActive ? 600 : 400 }}>
                                     {item.label}
@@ -176,7 +216,10 @@ export default function DashboardLayout() {
                         color: "#AAB5C9",
                         bgcolor: "transparent",
                         cursor: "pointer",
-                        "&:hover": { bgcolor: "#263754", color: "#FFFFFF" },
+                        "&:hover": {
+                            bgcolor: "#263754",
+                            color: "#FFFFFF",
+                        },
                     }}
                 >
                     <Settings size={19} />
@@ -195,77 +238,98 @@ export default function DashboardLayout() {
                 }}
             >
                 {activeMenu === "AI Assistant" ? (
-                    <AssistantPage />
-                ): activeMenu === "Calculators" ? (
+                    <Box>
+                        {selectedConversation && selectedConversation.messages.length > 0 && (
+    <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
+        <Button variant="outlined" onClick={handleNewConversation}>
+            + New Chat
+        </Button>
+    </Box>
+)}
+
+                        <AssistantPage
+                            selectedConversation={selectedConversation}
+                            onConversationSaved={handleConversationSaved}
+                        />
+                    </Box>
+                ) : activeMenu === "Calculators" ? (
                     <CalculatorPage />
+                ) : activeMenu === "History" ? (
+                    <HistoryPage onOpenConversation={handleOpenConversation}
+                        onConversationDeleted={handleConversationDeleted}
+                    />
+                ) : activeMenu === "Settings" ? (
+                    <Typography variant="h4" sx={{ fontWeight: 700, color: "#172033" }}>
+                        Settings
+                    </Typography>
                 ) : (
                     <>
-                    
-                <Typography variant="h4" sx={{ fontWeight: 700, color: "#172033" }}>
-                    Welcome to FinDoc AI
-                </Typography>
+                        <Typography variant="h4" sx={{ fontWeight: 700, color: "#172033" }}>
+                            Welcome to FinDoc AI
+                        </Typography>
 
-                <Typography color="text.secondary" sx={{ mt: 1, mb: 4 }}>
-                    Your personal financial knowledge assistant.
-                </Typography>
+                        <Typography color="text.secondary" sx={{ mt: 1, mb: 4 }}>
+                            Your personal financial knowledge assistant.
+                        </Typography>
 
-                <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>
-                    Quick Access
-                </Typography>
+                        <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>
+                            Quick Access
+                        </Typography>
 
-                <Box
-                    sx={{
-                        display: "grid",
-                        gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                        gap: 3,
-                    }}
-                >
-                    <Card elevation={0} sx={{ borderRadius: 3 }}>
-                        <CardContent sx={{ p: 3 }}>
-                            <MessageCircle size={30} color="#2878D0" />
-                            <Typography variant="h6" sx={{ mt: 2, fontWeight: 700 }}>
-                                AI Assistant
-                            </Typography>
-                            <Typography color="text.secondary" sx={{ my: 2 }}>
-                                Ask questions about personal finance and financial concepts.
-                            </Typography>
-                            <Button onClick={() => setActiveMenu("AI Assistant")}>
-                                Explore
-                            </Button>
-                        </CardContent>
-                    </Card>
+                        <Box
+                            sx={{
+                                display: "grid",
+                                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                                gap: 3,
+                            }}
+                        >
+                            <Card elevation={0} sx={{ borderRadius: 3 }}>
+                                <CardContent sx={{ p: 3 }}>
+                                    <MessageCircle size={30} color="#2878D0" />
+                                    <Typography variant="h6" sx={{ mt: 2, fontWeight: 700 }}>
+                                        AI Assistant
+                                    </Typography>
+                                    <Typography color="text.secondary" sx={{ my: 2 }}>
+                                        Ask questions about personal finance and financial concepts.
+                                    </Typography>
+                                    <Button onClick={() => setActiveMenu("AI Assistant")}>
+                                        Explore
+                                    </Button>
+                                </CardContent>
+                            </Card>
 
-                    <Card elevation={0} sx={{ borderRadius: 3 }}>
-                        <CardContent sx={{ p: 3 }}>
-                            <Calculator size={30} color="#159B83" />
-                            <Typography variant="h6" sx={{ mt: 2, fontWeight: 700 }}>
-                                EMI Calculator
-                            </Typography>
-                            <Typography color="text.secondary" sx={{ my: 2 }}>
-                                Calculate monthly loan payments and total interest.
-                            </Typography>
-                            <Button onClick={() => setActiveMenu("Calculators")}>
-                                Calculate
-                            </Button>
-                        </CardContent>
-                    </Card>
+                            <Card elevation={0} sx={{ borderRadius: 3 }}>
+                                <CardContent sx={{ p: 3 }}>
+                                    <Calculator size={30} color="#159B83" />
+                                    <Typography variant="h6" sx={{ mt: 2, fontWeight: 700 }}>
+                                        EMI Calculator
+                                    </Typography>
+                                    <Typography color="text.secondary" sx={{ my: 2 }}>
+                                        Calculate monthly loan payments and total interest.
+                                    </Typography>
+                                    <Button onClick={() => setActiveMenu("Calculators")}>
+                                        Calculate
+                                    </Button>
+                                </CardContent>
+                            </Card>
 
-                    <Card elevation={0} sx={{ borderRadius: 3 }}>
-                        <CardContent sx={{ p: 3 }}>
-                            <Wallet size={30} color="#A16BD5" />
-                            <Typography variant="h6" sx={{ mt: 2, fontWeight: 700 }}>
-                                SIP Calculator
-                            </Typography>
-                            <Typography color="text.secondary" sx={{ my: 2 }}>
-                                Estimate potential returns from monthly investments.
-                            </Typography>
-                            <Button onClick={() => setActiveMenu("Calculators")}>
-                                Calculate
-                            </Button>
-                        </CardContent>
-                    </Card>
-                </Box>
-                </>)}
+                            <Card elevation={0} sx={{ borderRadius: 3 }}>
+                                <CardContent sx={{ p: 3 }}>
+                                    <Wallet size={30} color="#A16BD5" />
+                                    <Typography variant="h6" sx={{ mt: 2, fontWeight: 700 }}>
+                                        SIP Calculator
+                                    </Typography>
+                                    <Typography color="text.secondary" sx={{ my: 2 }}>
+                                        Estimate potential returns from monthly investments.
+                                    </Typography>
+                                    <Button onClick={() => setActiveMenu("Calculators")}>
+                                        Calculate
+                                    </Button>
+                                </CardContent>
+                            </Card>
+                        </Box>
+                    </>
+                )}
             </Box>
         </Box>
     );
